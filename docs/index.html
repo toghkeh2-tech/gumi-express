@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>구미 급행버스</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#c8232c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav id="lines" aria-label="노선"></nav>
+  <nav id="dirs" aria-label="방면"></nav>
+</header>
+<div id="map" aria-label="버스 위치 지도"></div>
+<main id="panel">
+  <p id="notice" role="status" hidden></p>
+  <section>
+    <div class="head">
+      <div><h1 id="stopName"></h1><span id="stopNo"></span></div>
+      <button type="button" id="near">가까운 정류장</button>
+    </div>
+    <div id="arrivals"></div>
+    <div class="foot"><span id="status"></span><button type="button" id="reload">새로고침</button></div>
+  </section>
+  <section>
+    <div class="head"><h2>정류장</h2><span id="running"></span></div>
+    <ol id="stops"></ol>
+  </section>
+  <section>
+    <div class="head"><h2>출발 시간표</h2></div>
+    <div id="times"></div>
+    <p id="ttNote"></p>
+  </section>
+  <section>
+    <details id="keyBox">
+      <summary>인증키 <span id="keyState"></span></summary>
+      <form id="keyForm">
+        <input id="keyInput" type="password" autocomplete="off" aria-label="공공데이터 인증키" placeholder="data.go.kr 인증키 붙여넣기">
+        <button type="submit">저장</button>
+        <button type="button" id="keyClear">지우기</button>
+      </form>
+      <p>키는 이 기기에만 저장되고, 버스 정보를 조회할 때 공공데이터포털로만 보내요.</p>
+    </details>
+  </section>
+  <p class="src">위치·도착: 국토교통부 TAGO · <a href="https://bis.gumi.go.kr/realtime/busInfo" target="_blank" rel="noopener">구미시 버스정보시스템 열기</a></p>
+</main>
+<script src="data.js"></script>
+<script src="map.js"></script>
+<script src="tago.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

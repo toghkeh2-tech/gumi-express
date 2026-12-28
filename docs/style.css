@@ -1,0 +1,97 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fff; --ink: #1b1d22; --mute: #62666f; --line: #e1e3e8; --soft: #f3f4f6;
+  --red: #c8232c; --red-ink: #b51d26; --red-soft: #fcecec;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #17191d; --ink: #eceef2; --mute: #a0a5af; --line: #30343c; --soft: #22252b; --red-ink: #ff8086; --red-soft: #3a1f22; }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body {
+  height: 100dvh; display: grid; grid-template-rows: auto 38dvh minmax(0, 1fr);
+  background: var(--bg); color: var(--ink);
+  font: 16px/1.45 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+header { padding: calc(env(safe-area-inset-top) + 8px) 16px 8px; display: grid; gap: 8px; }
+nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+nav button { min-height: 44px; border-radius: 10px; padding: 6px 8px; background: var(--soft); }
+nav b { display: block; }
+#lines small { display: block; font-size: 12px; color: var(--mute); }
+#lines button[aria-pressed="true"] { background: var(--red); color: #fff; }
+#lines button[aria-pressed="true"] small { color: #fff; }
+#dirs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+#map { background: var(--soft); z-index: 0; min-height: 0; overflow: hidden; }
+#panel { overflow-y: auto; padding: 0 16px calc(env(safe-area-inset-bottom) + 24px); }
+#panel section { padding: 16px 0; border-bottom: 1px solid var(--line); }
+#notice { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--red-soft); font-size: 14px; }
+
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { font-size: 22px; line-height: 1.25; display: inline; margin-right: 6px; }
+h2 { font-size: 17px; }
+#stopNo, #running, #status, #ttNote, .src { color: var(--mute); font-size: 13px; }
+#near, #reload { min-height: 44px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+#near { padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; }
+.foot { display: flex; align-items: center; justify-content: space-between; }
+#status.bad { color: var(--red-ink); font-weight: 600; }
+
+ul, ol { list-style: none; padding: 0; }
+.arrival { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.arrival + .arrival { border-top: 1px solid var(--line); }
+.what { flex: 1; min-width: 0; }
+.what b, .what small { display: block; }
+.what small { color: var(--mute); font-size: 14px; }
+.eta { font-size: 38px; line-height: 1; font-weight: 700; color: var(--red-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eta span { font-size: 18px; margin-left: 2px; }
+.eta.soon { font-size: 22px; }
+.badge { display: inline-block; background: var(--red); color: #fff; border-radius: 6px; padding: 2px 7px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.empty { padding-top: 12px; font-weight: 600; }
+.next { color: var(--mute); }
+.next b { color: var(--ink); font-size: 20px; font-variant-numeric: tabular-nums; }
+
+#stops { margin-top: 4px; }
+#stops li { position: relative; }
+#stops li::before { content: ""; position: absolute; left: 7px; top: 0; bottom: 0; width: 3px; background: var(--red); opacity: .35; }
+#stops li:first-child::before { top: 50%; }
+#stops li:last-child::before { bottom: 50%; }
+.stop { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; text-align: left; padding: 6px 0; }
+.dot { position: relative; flex: none; width: 17px; height: 17px; border-radius: 50%; border: 3px solid var(--red); background: var(--bg); }
+.on .dot { background: var(--red); }
+.nm { flex: 1; }
+.stop[aria-pressed="true"] .nm { font-weight: 700; color: var(--red-ink); }
+.here { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+
+.tt { padding: 12px 0 0 !important; border: 0 !important; }
+.tt h3 { font-size: 15px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 4px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.grid span { text-align: center; padding: 4px 0; border-radius: 6px; }
+.grid .past { color: var(--mute); text-decoration: line-through; }
+.grid .nx { background: var(--red); color: #fff; font-weight: 700; }
+#ttNote { margin-top: 12px; }
+.src { padding-top: 16px; }
+.src a { color: inherit; }
+
+/* 지도 표시. 지도 타일이 항상 밝아서 색을 고정한다. */
+.mk { position: relative; display: block; width: 32px; height: 32px; padding: 0; }
+.pin .mk, .pin .busmk { position: absolute; transform: translate(-50%, -50%); }
+.mk i { position: absolute; inset: 10px; border-radius: 50%; background: #fff; border: 3px solid #c8232c; }
+.mk span { display: none; }
+.mk.sel i { inset: 6px; background: #1b1d22; border-color: #fff; box-shadow: 0 1px 5px #0007; }
+.mk.sel span { display: block; position: absolute; top: 30px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #1b1d22; color: #fff; font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 6px; }
+.busmk { background: #c8232c; color: #fff; border: 2px solid #fff; border-radius: 9px; padding: 5px 8px; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; box-shadow: 0 2px 6px #0006; pointer-events: none; }
+
+@media (min-width: 820px) {
+  body { grid-template: auto minmax(0, 1fr) / 400px minmax(0, 1fr); }
+  #map { grid-area: 1 / 2 / 3 / 3; }
+  #panel { grid-area: 2 / 1; }
+}
+
+#keyBox summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+#keyBox summary span, #keyBox p { color: var(--mute); font-size: 13px; font-weight: 400; }
+#keyForm { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+#keyInput { flex: 1 1 100%; min-height: 44px; padding: 0 12px; font: inherit; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
+#keyForm button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; }
