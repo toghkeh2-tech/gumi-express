@@ -1,6 +1,6 @@
 {
-  "name": "구미 급행버스",
-  "short_name": "급행버스",
+  "name": "구미 버스",
+  "short_name": "구미 버스",
   "lang": "ko",
   "start_url": "./",
   "display": "standalone",

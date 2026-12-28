@@ -1,306 +1,327 @@
 const $ = (id) => document.getElementById(id);
-const POLL = 20000;
-
 function h(tag, cls, ...kids) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
+  if (tag === "button") e.type = "button";
   e.append(...kids.filter((k) => k != null));
   return e;
 }
+function btn(cls, fn, ...kids) { const b = h("button", cls, ...kids); b.onclick = fn; return b; }
+const RED = "#c8232c", NAVY = "#24508f";
+const MAIN = ["급행1", "급행1-1", "급행1-2", "급행2"];
+const mem = box("gumi-bus");
+let saved = {};
+try { saved = JSON.parse(mem.get()) || {}; } catch {}
+const S = { mode: "bus", rid: null, stop: null, recent: saved.recent || [], all: false, map: null, from: null, to: null, plans: null, pick: 0 };
+const route = () => Net.byId.get(S.rid);
+const family = (no) => Net.routes.filter((r) => r.no === no);
+const save = () => mem.set(JSON.stringify({ rid: S.rid, stop: S.stop, recent: S.recent }));
+function notice(text) { $("notice").textContent = text; $("notice").hidden = !text; }
+const short = (no) => no.replace(/\s*\(.*/, "");
+const note = (no) => no.match(/\((.*)\)/)?.[1];
+const ends = (r) => [stopName(r.s[0]), stopName(r.s.at(-1))];
 
-const store = {
-  get() { try { return JSON.parse(localStorage.getItem("gumi-express")) || {}; } catch { return {}; } },
-  set(v) { try { localStorage.setItem("gumi-express", JSON.stringify(v)); } catch {} },
-};
-
-const saved = store.get();
-const S = {
-  line: LINES[saved.line] ? saved.line : "1",
-  dir: saved.dir === 1 ? 1 : 0,
-  stop: null,
-  picks: saved.picks || {}, // 노선·방향마다 마지막으로 고른 정류장
-  routes: {}, live: null, liveOn: null, error: null, map: null,
-};
-
-const dir = () => LINES[S.line].dirs[S.dir];
-const nameOf = (no) => STOP_NAMES[no] || no;
-const shortCar = (car) => car.slice(-4);
-
-// ── 한국 시각 ──────────────────────────────
-function kst() {
-  const d = new Date(Date.now() + 9 * 3600e3);
-  const day = d.getUTCDay();
-  return { min: d.getUTCHours() * 60 + d.getUTCMinutes(), weekend: day === 0 || day === 6 };
-}
-const toMin = (s) => +s.slice(0, 2) * 60 + +s.slice(3);
-function timesOf(id, weekend) {
-  const v = VARIANTS[id];
-  return weekend && v.weekend ? [...v.times.slice(0, -1), v.weekend.last].sort() : v.times;
-}
-
-// ── 정류장 ↔ TAGO 자료 연결 ─────────────────
-const tagoStop = (id, no) => S.routes[id]?.find((s) => s.no === no);
-function stopInfo(no) {
-  for (const id of dir().routes) { const s = tagoStop(id, no); if (s) return s; }
-  return null;
-}
-// 버스가 화면 노선도에서 어느 정류장까지 왔는지
-function busStop(b) {
-  let hit = null;
-  for (const no of VARIANTS[b.route].stops) {
-    const s = tagoStop(b.route, no);
-    if (s && s.ord <= b.ord) hit = no;
+// ── 노선 고르기 ──
+function choose({ rid, stop, fit = true }) {
+  const before = S.rid;
+  if (rid) S.rid = rid;
+  const r = route();
+  if (stop) S.stop = stop;
+  if (!r.s.includes(S.stop)) {
+    // 방면을 바꾸면 가장 가까운(대개 길 건너) 정류장으로 옮긴다
+    const p = stopPos(S.stop);
+    S.stop = p ? r.s.reduce((a, b) => (meters(stopPos(b), p) < meters(stopPos(a), p) ? b : a)) : r.s[0];
   }
-  return hit;
+  if (!MAIN.includes(r.no)) S.recent = [r.no, ...S.recent.filter((x) => x !== r.no)].slice(0, 6);
+  save();
+  renderChips(); renderTimes(); drawRoute(fit && before !== S.rid);
+  if (S.map && stop && before === S.rid) S.map.pan(stopPos(S.stop));
+  paint();
+  pollTago(S.stop);
 }
-const coords = (s) => [s.lat, s.lng];
-const valid = (o) => o && o.lat > 33 && o.lat < 39 && o.lng > 124 && o.lng < 132;
+function pickNo(no) {
+  const list = family(no);
+  // 지금 보던 정류장을 지나거나, 운행 중이거나, 시간표가 있는 편을 먼저
+  const score = (r) => (r.s.includes(S.stop) ? 4 : 0) + (busesOn(r).length ? 2 : 0) + (timesOf(r).length ? 1 : 0);
+  choose({ rid: list.reduce((a, b) => (score(b) > score(a) ? b : a)).id });
+}
+function pickStop(n) {
+  setMode("bus");
+  const here = Net.byStop.get(n);
+  const r = here.find(([x]) => x.id === S.rid)?.[0] || arrivalsAt(n)[0]?.r || here[0][0];
+  choose({ rid: r.id, stop: n, fit: false });
+  S.map?.pan(stopPos(n));
+  $("panel").scrollTo({ top: 0 });
+}
+function renderChips() {
+  const r = route();
+  const names = [...new Set([...MAIN, ...S.recent])].filter((n) => family(n).length);
+  $("chips").replaceChildren(...names.map((n) => { const b = btn("", () => pickNo(n), n); b.setAttribute("aria-pressed", n === r.no); return b; }));
+  $("dirs").replaceChildren(...family(r.no).map((x) => {
+    const b = btn("", () => choose({ rid: x.id }), `${ends(x)[1]} 방면`, h("small", "", x.via.replaceAll("_", " · ") || ends(x).join(" → ")));
+    b.setAttribute("aria-pressed", x === r);
+    return b;
+  }));
+  document.querySelectorAll('.scroll [aria-pressed="true"]').forEach((b) => { const p = b.parentElement; p.scrollLeft = b.offsetLeft - p.offsetLeft - 40; });
+}
 
-// ── 화면: 노선·방향 ─────────────────────────
-function pressable(label, sub, on, fn) {
-  const b = h("button", "", h("b", "", label), sub ? h("small", "", sub) : null);
-  b.type = "button";
-  b.setAttribute("aria-pressed", on);
-  b.onclick = fn;
-  return b;
-}
-function renderTabs() {
-  $("lines").replaceChildren(...Object.entries(LINES).map(([k, l]) => pressable(l.name, l.sub, k === S.line, () => choose({ line: k, dir: 0 }))));
-  $("dirs").replaceChildren(...LINES[S.line].dirs.map((d, i) => pressable(d.label, "", i === S.dir, () => choose({ dir: i }))));
-}
-
-// ── 화면: 도착 ──────────────────────────────
-function nextDepartures() {
-  const now = kst();
-  return dir().routes
-    .filter((id) => { const i = VARIANTS[id].stops.indexOf(S.stop); return i >= 0 && i < VARIANTS[id].stops.length - 1; })
-    .map((id) => ({ id, time: timesOf(id, now.weekend).find((x) => toMin(x) >= now.min) }))
-    .filter((x) => x.time)
-    .sort((a, b) => toMin(a.time) - toMin(b.time));
-}
-function arrivalRow(a) {
-  const v = VARIANTS[a.route];
-  const sec = Math.max(0, a.sec - (Date.now() - S.live.at) / 1000);
-  const min = Math.floor(sec / 60);
-  const eta = min < 1 ? h("strong", "eta soon", "곧 도착") : h("strong", "eta", String(min), h("span", "", "분"));
-  const me = tagoStop(a.route, S.stop);
-  const bus = me && S.live.buses.find((b) => b.route === a.route && b.ord === me.ord - a.left);
-  const where = bus ? ` · 지금 ${bus.at || nameOf(busStop(bus))}` : "";
-  return h("li", "arrival", h("span", "badge", v.no),
-    h("div", "what", h("b", "", v.stops.at(-1) === S.stop ? "여기가 종점" : `${v.to}행`), h("small", "", `${a.left}정류장 전${where}`)), eta);
+// ── 버스 화면 ──
+function eta(min) {
+  return min < 1 ? h("strong", "eta soon", "곧 도착") : h("strong", "eta", String(Math.floor(min)), h("span", "", "분"));
 }
 function renderArrivals() {
-  $("stopName").textContent = nameOf(S.stop);
+  $("stopName").textContent = stopName(S.stop);
   $("stopNo").textContent = S.stop;
-  const box = $("arrivals");
-  const fresh = S.live && S.liveOn === key();
-  const list = fresh ? S.live.arrivals : [];
-  const next = nextDepartures()[0];
-  const nextLine = next
-    ? h("p", "next", "다음 출발 ", h("b", "", next.time), ` · ${VARIANTS[next.id].no} · ${nameOf(VARIANTS[next.id].stops[0])}`)
-    : h("p", "next", "오늘 남은 출발 편이 없어요.");
-  if (list.length) box.replaceChildren(h("ul", "", ...list.map(arrivalRow)));
-  else {
-    let msg = "도착 정보를 불러오는 중이에요.";
-    if (S.off) msg = "실시간 연결 전이라 시간표만 보여드려요.";
-    else if (S.error || (fresh && S.live.errors.arrivals)) msg = `도착 정보를 불러오지 못했어요. (${S.error || S.live.errors.arrivals})`;
-    else if (Object.keys(S.routes).length && !stopInfo(S.stop)) msg = "공공데이터에 이 정류장의 급행 정보가 아직 없어요.";
-    else if (fresh) msg = "지금 이 정류장으로 오는 급행버스가 없어요.";
-    box.replaceChildren(h("p", "empty", msg), nextLine);
+  const list = arrivalsAt(S.stop);
+  const mine = list.filter((a) => a.r.no === route().no), other = list.filter((a) => a.r.no !== route().no);
+  const rows = [...mine, ...other].slice(0, 12).map((a) => btn("arrival", () => choose({ rid: a.r.id }),
+    h("span", a.r.no === route().no ? "badge" : "badge gray", short(a.r.no)),
+    h("span", "what", h("b", "", a.k === a.r.s.length - 1 ? "여기가 종점" : `${ends(a.r)[1]} 방면`),
+      h("small", "", a.left <= 1 ? "이번 정류장 차례" : `${a.left}정류장 전`, a.bus && a.bus.k < a.r.s.length ? ` · ${stopName(a.r.s[a.bus.k])} 향하는 중` : "", a.est ? " · 예상" : "", note(a.r.no) ? ` · ${note(a.r.no)}` : "")),
+    eta(a.min)));
+  const kids = [];
+  if (!mine.length) {
+    const r = route(), k = r.s.indexOf(S.stop), now = kst().min, run = rideMin(r, 0, k, 0);
+    const nx = timesOf(r).find((t) => toMin(t) >= now);
+    kids.push(h("p", "empty", !Live.at && !Live.error ? "실시간 위치를 불러오는 중이에요." : !liveOk() ? "실시간 위치를 받지 못해 시간표로 보여드려요." : `지금 오는 ${r.no} 버스가 없어요.`),
+      nx ? h("p", "next", `${stopName(r.s[0])} 출발 `, h("b", "", nx), k > 0 ? ` · 여기는 ${clock(toMin(nx) + run)}쯤` : "") : h("p", "next", "오늘 남은 출발 편이 없어요."));
   }
+  $("arrivals").replaceChildren(...kids, ...rows);
 }
 function renderStatus() {
-  const el = $("status");
-  if (S.off) { el.textContent = "시간표만 표시 중"; el.className = "bad"; return; }
-  const err = S.error || (S.live && (S.live.errors.arrivals || S.live.errors.buses));
-  const age = S.live ? Math.round((Date.now() - S.live.at) / 1000) : null;
-  const ago = age == null ? "" : age < 60 ? `${Math.max(0, age)}초 전` : `${Math.floor(age / 60)}분 전`;
-  el.className = err || age > 90 ? "bad" : "";
-  el.textContent = err ? `연결 문제${ago ? ` · ${ago} 정보` : ""}` : ago ? `${ago} 갱신` : "불러오는 중";
-  el.title = err || "";
+  const age = Live.at ? Math.round((Date.now() - Live.at) / 1000) : null, el = $("status");
+  el.className = Live.error || age > 60 ? "bad" : "";
+  el.textContent = Live.error ? `실시간 연결 문제${age != null ? ` · ${age}초 전 위치` : ""}` : age == null ? "불러오는 중" : `${age}초 전 위치`;
 }
-
-// ── 화면: 노선도 ────────────────────────────
 function renderStops() {
-  const buses = S.live && S.liveOn === key() ? S.live.buses : [];
-  $("running").textContent = S.live && S.liveOn === key() && !S.live.errors.buses ? `${buses.length}대 운행 중` : "";
-  $("stops").replaceChildren(...dir().stops.map((no) => {
-    const here = buses.filter((b) => busStop(b) === no);
-    const btn = h("button", "stop", h("i", "dot"), h("span", "nm", nameOf(no)),
-      h("span", "here", ...here.map((b) => h("span", "badge", `${VARIANTS[b.route].no} · ${shortCar(b.car)}`))));
-    btn.type = "button";
-    btn.setAttribute("aria-pressed", no === S.stop);
-    btn.onclick = () => { choose({ stop: no }); $("panel").scrollTo({ top: 0, behavior: "smooth" }); };
-    return h("li", here.length ? "on" : "", btn);
+  const r = route(), buses = busesOn(r).filter((b) => b.m != null);
+  $("lineName").textContent = `${r.no} · ${ends(r).join(" → ")}`;
+  $("running").textContent = liveOk() ? `${busesOn(r).length}대 운행 중` : "";
+  $("stops").replaceChildren(...r.s.map((n, k) => {
+    const here = buses.filter((b) => Math.min(b.k, r.s.length - 1) === k);
+    const b = btn("stop", () => { choose({ stop: n }); $("panel").scrollTo({ top: 0, behavior: "smooth" }); }, h("i", "dot"), h("span", "nm", stopName(n)),
+      here.length ? h("span", "badge", here.length > 1 ? `${here.length}대 오는 중` : "오는 중") : null);
+    b.setAttribute("aria-pressed", n === S.stop);
+    return h("li", here.length ? "on" : "", b);
   }));
 }
-
-// ── 화면: 시간표 ────────────────────────────
 function renderTimes() {
-  const now = kst();
-  $("times").replaceChildren(...dir().routes.map((id) => {
-    const v = VARIANTS[id];
-    const list = timesOf(id, now.weekend);
-    const nx = list.find((x) => toMin(x) >= now.min);
-    return h("section", "tt",
-      h("h3", "", h("span", "badge", v.no), `${nameOf(v.stops[0])} 출발 → ${v.to}`),
-      h("div", "grid", ...list.map((x) => h("span", x === nx ? "nx" : toMin(x) < now.min ? "past" : "", x))));
-  }));
-  $("ttNote").textContent = `첫 정류장 출발 시각이에요. ${now.weekend ? "토·일" : "평일"} 기준 · 구미시 버스정보시스템 ${DATA_DATE} 자료` +
-    (dir().routes.includes("급행220") ? " · 막차는 평일 22:03, 토·일·공휴일 21:03으로 안내돼 있어요." : "");
+  const r = route(), now = kst(), list = timesOf(r), nx = list.find((t) => toMin(t) >= now.min);
+  $("times").replaceChildren(...list.map((t) => h("span", t === nx ? "nx" : toMin(t) < now.min ? "past" : "", t)));
+  $("ttNote").textContent = list.length
+    ? `${stopName(r.s[0])} 출발 시각이에요. ${now.weekend ? "토·일" : "평일"} 기준이고 공휴일은 다를 수 있어요. ${Net.date} 자료`
+    : "구미시 자료에 등록된 시간표가 없어요.";
 }
 
-// ── 지도 ────────────────────────────────────
-const stopPins = new Map();
-const busPins = new Map();
-function drawRoute(fit) {
-  if (!S.map) return;
-  stopPins.forEach((p) => p.pin.remove());
-  stopPins.clear();
-  const main = dir().stops.filter((no) => !(S.line === "1" && S.dir === 1 && no === "10079"));
-  const pts = main.map(stopInfo).filter(valid).map(coords);
-  S.map.line(pts);
-  for (const no of dir().stops) {
-    const s = stopInfo(no);
-    if (!valid(s)) continue;
-    const el = h("button", "mk", h("i"), h("span", "", nameOf(no)));
-    el.type = "button";
-    el.setAttribute("aria-label", nameOf(no));
-    el.onclick = () => choose({ stop: no });
-    stopPins.set(no, { el, pin: S.map.pin(coords(s), el, 1) });
-  }
-  markStop();
-  if (fit) S.map.fit(pts);
+// ── 길찾기 화면 ──
+function setMode(m) {
+  S.mode = m;
+  $("mBus").setAttribute("aria-pressed", m === "bus");
+  $("mPlan").setAttribute("aria-pressed", m === "plan");
+  $("busTop").hidden = $("busView").hidden = m !== "bus";
+  $("planTop").hidden = $("planView").hidden = m !== "plan";
+  closeFound();
+  if (m === "plan") { fillEnds(); runPlan(); } else if (S.rid) { drawRoute(true); paint(); }
 }
-function markStop() {
-  stopPins.forEach((p, no) => { p.el.classList.toggle("sel", no === S.stop); p.pin.z(no === S.stop ? 2 : 1); });
+const fillEnds = () => { $("from").value = S.from?.name || ""; $("to").value = S.to?.name || ""; };
+function runPlan() {
+  if (!S.from || !S.to) {
+    S.plans = null;
+    $("plans").replaceChildren(h("p", "empty", "출발과 도착을 골라 주세요."), h("p", "next", S.map ? "정류장이나 장소 이름으로 찾을 수 있어요." : "정류장 이름으로 찾을 수 있어요. 카카오맵이 연결되면 장소 이름으로도 찾아요."));
+    S.map?.lines([]); clearStops(); drawEnds(); drawBuses();
+    return;
+  }
+  S.plans = findPlans(S.from.pos, S.to.pos);
+  S.pick = 0;
+  renderPlans(); drawPlan(true); drawBuses();
+}
+const mins = (m) => Math.max(1, Math.round(m));
+function renderPlans() {
+  if (!S.plans.length) {
+    $("plans").replaceChildren(h("p", "empty", "지금 갈 수 있는 버스 경로를 찾지 못했어요."), h("p", "next", "걸어서 약 10분 안의 정류장과 환승 1번까지만 찾아요. 막차가 끝났을 수도 있어요."));
+    return;
+  }
+  $("plans").replaceChildren(...S.plans.map((p, i) => {
+    const flow = [], legs = [];
+    if (p.walkOnly) flow.push(`걷기 ${mins(walkMin(p.walkOnly))}분`);
+    p.legs.forEach((l, j) => {
+      const w = walkMin(j ? p.wt : p.w0);
+      if (w >= 1) { flow.push(`걷기 ${mins(w)}분`); legs.push(h("li", "", `${stopName(l.r.s[l.a])}까지 걷기 ${mins(w)}분`)); }
+      flow.push(h("span", "badge", short(l.r.no)));
+      legs.push(h("li", "", h("b", "", `${clock(l.on)} ${stopName(l.r.s[l.a])}`), ` 에서 ${l.r.no} 타기 (${ends(l.r)[1]} 방면) `, l.live ? h("span", "live", "실시간") : "시간표 기준"),
+        h("li", "", h("b", "", `${clock(l.off)} ${stopName(l.r.s[l.b])}`), ` 에서 내리기 · ${l.b - l.a}정류장`));
+    });
+    if (p.legs.length && walkMin(p.w1) >= 1) { flow.push(`걷기 ${mins(walkMin(p.w1))}분`); legs.push(h("li", "", `${S.to.name}까지 걷기 ${mins(walkMin(p.w1))}분`)); }
+    const b = btn("plan", () => { S.pick = i; renderPlans(); drawPlan(true); drawBuses(); },
+      h("span", "top", h("b", "", `${mins(p.end - p.start)}분`), h("span", "", `${clock(p.end)} 도착`)),
+      h("span", "flow", ...flow.flatMap((x, n) => (n ? ["›", x] : [x]))));
+    b.setAttribute("aria-pressed", i === S.pick);
+    return i === S.pick && legs.length ? h("div", "", b, h("ul", "legs", ...legs)) : b;
+  }), h("p", "next", "소요 시간은 버스 위치, 시간표, 평균 속도로 계산한 예상값이에요."));
+}
+
+// ── 검색 ──
+let target = null, searchSeq = 0;
+function closeFound() { target = null; searchSeq++; $("found").hidden = true; $(S.mode === "bus" ? "busView" : "planView").hidden = false; }
+const norm = (s) => s.replace(/\s/g, "").toLowerCase();
+function nextOf(n) { const x = Net.byStop.get(n)?.find(([r, k]) => k < r.s.length - 1); return x ? `${stopName(x[0].s[x[1] + 1])} 방향` : "종점"; }
+function setEnd(which, v) {
+  S[which] = v; $(which).value = v.name; $(which).blur(); closeFound(); runPlan();
+}
+function myPlace(cb) {
+  if (!navigator.geolocation) return notice("이 브라우저에서는 위치를 쓸 수 없어요.");
+  navigator.geolocation.getCurrentPosition(({ coords: c }) => { notice(""); cb([c.latitude, c.longitude]); }, () => notice("위치 권한을 허용하면 내 위치를 쓸 수 있어요."), { timeout: 10000, enableHighAccuracy: true });
+}
+async function search(which) {
+  target = which;
+  const q = norm($(which).value), my = ++searchSeq;
+  if (!q && which === "q") return closeFound();
+  const kids = [];
+  const head = (t) => kids.push(h("h2", "", t));
+  if (which !== "q") kids.push(btn("row", () => myPlace((pos) => setEnd(which, { name: "내 위치", pos })), h("b", "", "내 위치")));
+  if (q) {
+    if (which === "q") {
+      const nos = [...new Set(Net.routes.map((r) => r.no))].filter((n) => norm(n).includes(q))
+        .sort((a, b) => (norm(b).startsWith(q) - norm(a).startsWith(q)) || a.length - b.length || a.localeCompare(b, "ko", { numeric: true })).slice(0, 15);
+      if (nos.length) head("노선");
+      nos.forEach((n) => { const f = family(n); kids.push(btn("row", () => { $("q").value = ""; closeFound(); pickNo(n); }, h("span", "badge", n), h("span", "what", h("small", "", f[0].via.replaceAll("_", " · ") || ends(f[0]).join(" → "))))); });
+    }
+    const st = [...Net.byStop.keys()].filter((n) => stopPos(n) && (norm(stopName(n)).includes(q) || String(n) === q))
+      .sort((a, b) => (norm(stopName(b)).startsWith(q) - norm(stopName(a)).startsWith(q)) || stopName(a).length - stopName(b).length || Net.byStop.get(b).length - Net.byStop.get(a).length).slice(0, 20);
+    if (st.length) head("정류장");
+    st.forEach((n) => kids.push(btn("row", () => { if (which === "q") { $("q").value = ""; pickStop(n); } else setEnd(which, { name: stopName(n), pos: stopPos(n) }); },
+      h("span", "what", h("b", "", stopName(n)), h("small", "", `${n} · ${nextOf(n)}`)))));
+  }
+  const show = () => {
+    if (my !== searchSeq) return;
+    $("busView").hidden = $("planView").hidden = true;
+    $("found").hidden = false;
+    $("found").replaceChildren(...(kids.length ? kids : [h("p", "empty", "찾는 노선이나 정류장이 없어요.")]));
+  };
+  show();
+  if (q && which !== "q" && S.map) {
+    const places = await S.map.search($(which).value.trim());
+    if (places.length) { head("장소"); places.forEach((p) => kids.push(btn("row", () => setEnd(which, p), h("span", "what", h("b", "", p.name), h("small", "", p.sub))))); show(); }
+  }
+}
+let typing;
+for (const id of ["q", "from", "to"]) {
+  $(id).oninput = () => { clearTimeout(typing); typing = setTimeout(() => search(id), 200); };
+  $(id).onfocus = () => { if (id !== "q") { $(id).select(); if (!$(id).value) search(id); } };
+}
+
+// ── 지도 ──
+const stopPins = new Map(), busPins = new Map();
+let endPins = [];
+function clearStops() { stopPins.forEach((p) => p.pin.remove()); stopPins.clear(); }
+function addStop(n) {
+  if (stopPins.has(n) || !stopPos(n)) return;
+  const el = btn("mk", () => (S.mode === "bus" ? choose({ stop: n }) : pickStop(n)), h("i"), h("span", "", stopName(n)));
+  el.setAttribute("aria-label", stopName(n));
+  stopPins.set(n, { el, pin: S.map.pin(stopPos(n), el, 1) });
+}
+function drawRoute(fit) {
+  if (!S.map || S.mode !== "bus") return;
+  endPins.forEach((p) => p.remove()); endPins = [];
+  const r = route();
+  clearStops();
+  S.map.lines([{ pts: r.pts, color: RED }]);
+  r.s.forEach(addStop);
+  if (fit) S.map.fit(r.pts);
+}
+function drawEnds() {
+  endPins.forEach((p) => p.remove()); endPins = [];
+  for (const [k, t] of [["from", "출발"], ["to", "도착"]]) if (S[k] && S.map) endPins.push(S.map.pin(S[k].pos, h("div", "endmk", t), 4));
+}
+function drawPlan(fit) {
+  if (!S.map) return;
+  clearStops(); drawEnds();
+  const p = S.plans?.[S.pick];
+  if (!p) { S.map.lines([]); return S.map.fit([S.from.pos, S.to.pos]); }
+  const lines = [], walk = (a, b) => lines.push({ pts: [a, b], color: "#45506a", dash: true });
+  let at = S.from.pos;
+  p.legs.forEach((l, i) => {
+    walk(at, stopPos(l.r.s[l.a]));
+    lines.push({ pts: slice(l.r, l.r.d[l.a], l.r.d[l.b]), color: i ? NAVY : RED });
+    for (const k of [l.a, l.b]) addStop(l.r.s[k]);
+    at = stopPos(l.r.s[l.b]);
+  });
+  walk(at, S.to.pos);
+  S.map.lines(lines);
+  stopPins.forEach((x) => x.el.classList.add("sel"));
+  if (fit) S.map.fit(lines.flatMap((l) => l.pts));
 }
 function drawBuses() {
   if (!S.map) return;
-  const buses = S.live && S.liveOn === key() ? S.live.buses.filter(valid) : [];
+  const on = S.mode === "bus" ? [route()] : (S.plans?.[S.pick]?.legs || []).map((l) => l.r);
+  const list = liveOk() ? [...Live.buses.values()].filter((b) => S.all || on.includes(b.r)) : [];
   const seen = new Set();
-  for (const b of buses) {
-    const k = `${b.route}|${b.car}`;
-    seen.add(k);
-    if (busPins.has(k)) busPins.get(k).move(coords(b));
-    else busPins.set(k, S.map.pin(coords(b), h("div", "busmk", VARIANTS[b.route].no.replace("급행", "급")), 3));
+  for (const b of list) {
+    const id = `${b.id}|${b.r.id}`, main = on.includes(b.r);
+    seen.add(id);
+    let p = busPins.get(id);
+    if (!p) {
+      const el = h("div", "busmk", short(b.r.no));
+      el.onclick = () => { if (S.mode !== "bus") setMode("bus"); choose({ rid: b.r.id, fit: false }); };
+      busPins.set(id, (p = { el, pin: S.map.pin(b.p, el, main ? 3 : 2) }));
+    } else p.pin.move(b.p);
+    p.el.classList.toggle("dim", !main);
+    p.pin.z(main ? 3 : 2);
   }
-  busPins.forEach((p, k) => { if (!seen.has(k)) { p.remove(); busPins.delete(k); } });
+  busPins.forEach((p, id) => { if (!seen.has(id)) { p.pin.remove(); busPins.delete(id); } });
 }
+function markStop() { if (S.mode === "bus") stopPins.forEach((p, n) => { p.el.classList.toggle("sel", n === S.stop); p.pin.z(n === S.stop ? 2 : 1); }); }
 
-// ── 데이터 ──────────────────────────────────
-const key = () => `${S.line}/${S.dir}/${S.stop}`;
-let seq = 0;
-let timer;
-async function refresh() {
-  clearTimeout(timer);
-  if (!S.ready || S.off || document.hidden) return;
-  const my = ++seq;
-  const k = key();
-  try {
-    if (!Object.keys(S.routes).length) {
-      S.routes = (await Tago.routes()).routes;
-      if (my !== seq) return;
-      drawRoute(true);
-    }
-    const s = stopInfo(S.stop);
-    const d = await Tago.live(dir().routes, s?.node);
-    if (my !== seq) return;
-    S.live = d; S.liveOn = k; S.error = null;
-  } catch (e) {
-    if (my !== seq) return;
-    S.error = e.message;
-  }
-  paintLive();
-  timer = setTimeout(refresh, POLL);
-}
-function paintLive() { renderArrivals(); renderStops(); renderStatus(); drawBuses(); }
-
-function choose(next) {
-  const moved = "line" in next || "dir" in next;
-  Object.assign(S, next);
-  const k = `${S.line}/${S.dir}`;
-  if (next.stop) S.picks[k] = next.stop;
-  else S.stop = dir().stops.includes(S.picks[k]) ? S.picks[k] : dir().home;
-  store.set({ line: S.line, dir: S.dir, picks: S.picks });
-  renderTabs(); paintLive(); renderTimes();
-  if (moved) drawRoute(true);
-  else { markStop(); const s = stopInfo(S.stop); if (S.map && valid(s)) S.map.pan(coords(s)); }
-  refresh();
-}
-
-function notice(text) { $("notice").textContent = text; $("notice").hidden = !text; }
-
-$("near").onclick = () => {
-  const cands = dir().stops.map((no) => ({ no, s: stopInfo(no) })).filter((x) => valid(x.s));
-  if (!cands.length) return notice("정류장 위치를 아직 불러오지 못했어요.");
-  if (!navigator.geolocation) return notice("이 브라우저에서는 위치를 쓸 수 없어요.");
-  navigator.geolocation.getCurrentPosition(({ coords: c }) => {
-    const d = (s) => Math.hypot(s.lat - c.latitude, (s.lng - c.longitude) * 0.81);
-    cands.sort((a, b) => d(a.s) - d(b.s));
-    notice("");
-    choose({ stop: cands[0].no });
-  }, () => notice("위치 권한을 허용하면 가까운 정류장을 찾아드려요."), { timeout: 10000 });
-};
-$("reload").onclick = refresh;
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-addEventListener("resize", () => S.map?.resize());
-let lastMin = kst().min;
-setInterval(() => {
+function paint() {
   renderStatus();
-  if (S.live && S.liveOn === key()) renderArrivals();
-  if (kst().min !== lastMin) { lastMin = kst().min; renderTimes(); renderArrivals(); }
+  if (S.mode === "bus" && S.rid) { renderArrivals(); renderStops(); markStop(); }
+  drawBuses();
+}
+
+// ── 버튼 ──
+$("mBus").onclick = () => setMode("bus");
+$("mPlan").onclick = () => setMode("plan");
+$("swap").onclick = () => { [S.from, S.to] = [S.to, S.from]; closeFound(); fillEnds(); runPlan(); };
+$("all").onclick = () => { S.all = !S.all; $("all").setAttribute("aria-pressed", S.all); drawBuses(); };
+$("near").onclick = () => myPlace((pos) => { const n = stopsNear(pos, 3000)[0]; n ? pickStop(n[0]) : notice("가까운 곳에 구미 버스 정류장이 없어요."); });
+$("goHere").onclick = () => {
+  S.to = { name: stopName(S.stop), pos: stopPos(S.stop) };
+  setMode("plan");
+  if (!S.from) myPlace((pos) => { S.from = { name: "내 위치", pos }; fillEnds(); runPlan(); });
+};
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLive(); });
+addEventListener("resize", () => S.map?.resize());
+let lastMin = -1;
+setInterval(() => {
+  if (!S.rid) return;
+  renderStatus();
+  const m = Math.floor(kst().min);
+  if (m !== lastMin) { lastMin = m; renderTimes(); }
+  if (S.mode === "bus" && !document.hidden) { pollTago(S.stop); if ($("found").hidden) renderArrivals(); }
 }, 5000);
 
-function renderKey() {
-  const has = !!Tago.getKey();
-  $("keyState").textContent = has ? "이 기기에 저장돼 있어요" : "입력 전";
-  $("keyBox").open = !has;
-  $("keyClear").hidden = !has;
+function keyForm(name, store) {
+  const has = !!store.get();
+  $(`${name}State`).textContent = has ? "· 저장됨" : "";
+  $(`${name}Clear`).hidden = !has;
+  const set = (v) => (store.set(v) ? location.reload() : notice("이 브라우저에서는 키를 저장할 수 없어요."));
+  $(`${name}Form`).onsubmit = (e) => { e.preventDefault(); const v = $(`${name}Input`).value.trim(); if (v) set(v); };
+  $(`${name}Clear`).onclick = () => set("");
 }
-function applyKey(value) {
-  if (!Tago.setKey(value)) return notice("이 브라우저에서는 키를 저장할 수 없어요. 시크릿 모드인지 확인해 주세요.");
-  $("keyInput").value = "";
-  seq++;
-  S.routes = {}; S.live = null; S.liveOn = null; S.error = null;
-  S.off = !value;
-  notice("");
-  renderKey(); paintLive(); drawRoute(false); refresh();
-}
-$("keyForm").onsubmit = (e) => {
-  e.preventDefault();
-  const v = $("keyInput").value.trim();
-  if (v) applyKey(v);
-};
-$("keyClear").onclick = () => applyKey("");
-
-const KAKAO_STORE = "gumi-express-kakao";
-const kakaoKey = () => { try { return localStorage.getItem(KAKAO_STORE) || ""; } catch { return ""; } };
-function saveKakao(v) {
-  try { v ? localStorage.setItem(KAKAO_STORE, v) : localStorage.removeItem(KAKAO_STORE); }
-  catch { return notice("이 브라우저에서는 키를 저장할 수 없어요."); }
-  location.reload(); // 지도 SDK는 한 번만 불러올 수 있어 새로 연다
-}
-$("kakaoForm").onsubmit = (e) => {
-  e.preventDefault();
-  const v = $("kakaoInput").value.trim();
-  if (v) saveKakao(v);
-};
-$("kakaoClear").onclick = () => saveKakao("");
-$("kakaoState").textContent = kakaoKey() ? "이 기기에 저장돼 있어요" : "선택";
-$("kakaoClear").hidden = !kakaoKey();
 
 (async () => {
-  choose({});
-  S.off = !Tago.getKey();
-  S.ready = true;
-  renderKey();
-  if (S.off) notice("실시간 위치와 도착 시간을 보려면 아래 '인증키'에 공공데이터 키를 입력해 주세요.");
-  paintLive();
-  refresh();
+  keyForm("kakao", KakaoKey); keyForm("tago", TagoKey);
+  $("mBus").setAttribute("aria-pressed", true); $("mPlan").setAttribute("aria-pressed", false);
+  try { await loadNet(); } catch { return notice("노선 자료를 불러오지 못했어요. 새로고침해 주세요."); }
+  const first = Net.byId.get(saved.rid) || Net.byId.get("급행110") || Net.routes[0];
+  S.stop = saved.stop && Net.stops[saved.stop] ? saved.stop : 10080;
+  Live.onchange = paint;
+  choose({ rid: first.id });
+  pollLive();
   try {
-    S.map = await createMap($("map"), kakaoKey());
-    if (S.map.warning) notice(S.map.warning);
-    drawRoute(true); drawBuses();
+    S.map = await createMap($("map"), KakaoKey.get() || KAKAO_JS_KEY);
+    if (!S.map) { $("keys").open = !KakaoKey.get(); $("all").hidden = true; return; }
+    if (S.mode === "bus") drawRoute(true); else runPlan();
+    paint();
   } catch { $("map").textContent = "지도를 불러오지 못했어요."; }
 })();
