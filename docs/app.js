@@ -255,20 +255,76 @@ function drawBuses() {
   if (!S.map) return;
   const on = S.mode === "bus" ? [route()] : (S.plans?.[S.pick]?.legs || []).map((l) => l.r);
   const list = liveOk() ? [...Live.buses.values()].filter((b) => S.all || on.includes(b.r)) : [];
-  const seen = new Set();
+  const seen = new Set(), now = performance.now();
   for (const b of list) {
     const id = `${b.id}|${b.r.id}`, main = on.includes(b.r);
     seen.add(id);
     let p = busPins.get(id);
     if (!p) {
-      const el = h("div", "busmk", short(b.r.no));
+      const el = h("div", "busmk");
       el.onclick = () => { if (S.mode !== "bus") setMode("bus"); choose({ rid: b.r.id, fit: false }); };
-      busPins.set(id, (p = { el, pin: S.map.pin(b.p, el, main ? 3 : 2) }));
-    } else p.pin.move(b.p);
-    p.el.classList.toggle("dim", !main);
+      el.setAttribute("aria-label", `${b.r.no} 버스`);
+      p = { el, r: b.r, m: b.m, pos: b.m != null ? pointAt(b.r, b.m) : b.p, deg: null, look: "", anim: null, goal: "", moved: now };
+      p.pin = S.map.pin(p.pos, el, main ? 3 : 2);
+      busPins.set(id, p);
+    }
+    aim(p, b, now);
+    p.main = main;
+    paintBus(p);
     p.pin.z(main ? 3 : 2);
   }
   busPins.forEach((p, id) => { if (!seen.has(id)) { p.pin.remove(); busPins.delete(id); } });
+  glide();
+}
+// 새 위치를 받으면, 직전 위치가 바뀐 간격(5~20초)에 걸쳐 노선을 따라 옮긴다
+function aim(p, b, now) {
+  const goal = b.m != null ? String(Math.round(b.m)) : b.p.join();
+  if (p.deg == null) p.deg = b.m != null ? courseAt(b.r, b.m) : b.heading;
+  if (goal === p.goal) return;
+  const first = !p.goal;
+  p.goal = goal;
+  if (first) return;
+  const dur = Math.max(5000, Math.min(20000, now - p.moved));
+  p.moved = now;
+  const onLine = b.m != null && p.m != null;
+  if (onLine && b.m < p.m && p.m - b.m < 60) return; // GPS가 조금 뒤로 튄 것은 무시
+  const to = onLine ? pointAt(b.r, b.m) : b.p;
+  if (meters(p.pos, to) > 1500) { p.m = b.m; p.pos = to; p.anim = null; p.pin.move(to); p.deg = b.m != null ? courseAt(b.r, b.m) : b.heading; return; }
+  p.anim = { start: now, dur, m0: onLine ? p.m : null, m1: b.m, a: p.pos, b: to };
+  if (!onLine) { p.m = b.m; if (meters(p.pos, to) > 8) p.deg = bearing(p.pos, to); }
+}
+const courseAt = (r, m) => bearing(pointAt(r, Math.max(0, m - 15)), pointAt(r, m + 35));
+let gliding = 0, lastFrame = 0;
+function glide() {
+  if (gliding) return;
+  const step = (now) => {
+    gliding = 0;
+    let busy = false;
+    const draw = now - lastFrame >= 50;
+    if (draw) lastFrame = now;
+    busPins.forEach((p) => {
+      const a = p.anim;
+      if (!a) return;
+      busy = true;
+      if (!draw) return;
+      const t = Math.max(0, Math.min(1, (now - a.start) / a.dur));
+      if (a.m0 != null) { p.m = a.m0 + (a.m1 - a.m0) * t; p.pos = pointAt(p.r, p.m); p.deg = courseAt(p.r, p.m); paintBus(p); }
+      else p.pos = [a.a[0] + (a.b[0] - a.a[0]) * t, a.a[1] + (a.b[1] - a.a[1]) * t];
+      p.pin.move(p.pos);
+      if (t === 1) p.anim = null;
+    });
+    if (busy) gliding = requestAnimationFrame(step);
+  };
+  gliding = requestAnimationFrame(step);
+}
+// 방향이나 색이 달라졌을 때만 다시 그린다
+function paintBus(p) {
+  const deg = (Math.round(p.deg / 6) * 6 + 360) % 360, look = `${deg}|${p.main}`;
+  if (look === p.look) return;
+  p.look = look;
+  p.el.classList.toggle("dim", !p.main);
+  p.el.innerHTML = busSvg(deg, p.main ? BUS_RED : BUS_GRAY);
+  p.el.append(h("span", "", short(p.r.no)));
 }
 function markStop() { if (S.mode === "bus") stopPins.forEach((p, n) => { p.el.classList.toggle("sel", n === S.stop); p.pin.z(n === S.stop ? 2 : 1); }); }
 
