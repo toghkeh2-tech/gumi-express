@@ -90,8 +90,8 @@ ul, ol { list-style: none; padding: 0; }
   #panel { grid-area: 2 / 1; }
 }
 
-#keyBox summary { cursor: pointer; font-weight: 700; min-height: 32px; }
-#keyBox summary span, #keyBox p { color: var(--mute); font-size: 13px; font-weight: 400; }
-#keyForm { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-#keyInput { flex: 1 1 100%; min-height: 44px; padding: 0 12px; font: inherit; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
-#keyForm button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; }
+#kakaoBox summary, #keyBox summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+#keyBox summary span, #keyBox p, #kakaoBox summary span, #kakaoBox p { color: var(--mute); font-size: 13px; font-weight: 400; }
+#kakaoForm, #keyForm { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+#kakaoInput, #keyInput { flex: 1 1 100%; min-height: 44px; padding: 0 12px; font: inherit; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
+#kakaoForm button, #keyForm button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; }

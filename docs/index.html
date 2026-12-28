@@ -47,6 +47,17 @@
       <p>키는 이 기기에만 저장되고, 버스 정보를 조회할 때 공공데이터포털로만 보내요.</p>
     </details>
   </section>
+  <section>
+    <details id="kakaoBox">
+      <summary>카카오맵 키 <span id="kakaoState"></span></summary>
+      <form id="kakaoForm">
+        <input id="kakaoInput" type="password" autocomplete="off" aria-label="카카오 JavaScript 키" placeholder="Kakao Developers JavaScript 키">
+        <button type="submit">저장</button>
+        <button type="button" id="kakaoClear">지우기</button>
+      </form>
+      <p>선택 사항이에요. 비워 두면 OpenStreetMap 지도를 써요. 키는 이 기기에만 저장돼요.</p>
+    </details>
+  </section>
   <p class="src">위치·도착: 국토교통부 TAGO · <a href="https://bis.gumi.go.kr/realtime/busInfo" target="_blank" rel="noopener">구미시 버스정보시스템 열기</a></p>
 </main>
 <script src="data.js"></script>

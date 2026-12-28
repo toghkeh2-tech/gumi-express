@@ -274,6 +274,22 @@ $("keyForm").onsubmit = (e) => {
 };
 $("keyClear").onclick = () => applyKey("");
 
+const KAKAO_STORE = "gumi-express-kakao";
+const kakaoKey = () => { try { return localStorage.getItem(KAKAO_STORE) || ""; } catch { return ""; } };
+function saveKakao(v) {
+  try { v ? localStorage.setItem(KAKAO_STORE, v) : localStorage.removeItem(KAKAO_STORE); }
+  catch { return notice("이 브라우저에서는 키를 저장할 수 없어요."); }
+  location.reload(); // 지도 SDK는 한 번만 불러올 수 있어 새로 연다
+}
+$("kakaoForm").onsubmit = (e) => {
+  e.preventDefault();
+  const v = $("kakaoInput").value.trim();
+  if (v) saveKakao(v);
+};
+$("kakaoClear").onclick = () => saveKakao("");
+$("kakaoState").textContent = kakaoKey() ? "이 기기에 저장돼 있어요" : "선택";
+$("kakaoClear").hidden = !kakaoKey();
+
 (async () => {
   choose({});
   S.off = !Tago.getKey();
@@ -283,7 +299,7 @@ $("keyClear").onclick = () => applyKey("");
   paintLive();
   refresh();
   try {
-    S.map = await createMap($("map"), "");
+    S.map = await createMap($("map"), kakaoKey());
     if (S.map.warning) notice(S.map.warning);
     drawRoute(true); drawBuses();
   } catch { $("map").textContent = "지도를 불러오지 못했어요."; }
