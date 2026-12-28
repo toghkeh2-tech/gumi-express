@@ -12,10 +12,10 @@ const MAIN = ["급행1", "급행1-1", "급행1-2", "급행2"];
 const mem = box("gumi-bus");
 let saved = {};
 try { saved = JSON.parse(mem.get()) || {}; } catch {}
-const S = { mode: "bus", rid: null, stop: null, recent: saved.recent || [], all: false, map: null, from: null, to: null, plans: null, pick: 0 };
+const S = { mode: "bus", rid: null, stop: null, picked: false, recent: saved.recent || [], all: false, map: null, from: null, to: null, plans: null, pick: 0 };
 const route = () => Net.byId.get(S.rid);
 const family = (no) => Net.routes.filter((r) => r.no === no);
-const save = () => mem.set(JSON.stringify({ rid: S.rid, stop: S.stop, recent: S.recent }));
+const save = () => mem.set(JSON.stringify({ rid: S.rid, stop: S.stop, picked: S.picked, recent: S.recent }));
 function notice(text) { $("notice").textContent = text; $("notice").hidden = !text; }
 const short = (no) => no.replace(/\s*\(.*/, "");
 const note = (no) => no.match(/\((.*)\)/)?.[1];
@@ -26,11 +26,11 @@ function choose({ rid, stop, fit = true }) {
   const before = S.rid;
   if (rid) S.rid = rid;
   const r = route();
-  if (stop) S.stop = stop;
-  if (!r.s.includes(S.stop)) {
+  if (stop) { S.stop = stop; S.picked = true; }
+  if (S.stop && !r.s.includes(S.stop)) {
     // 방면을 바꾸면 가장 가까운(대개 길 건너) 정류장으로 옮긴다
     const p = stopPos(S.stop);
-    S.stop = p ? r.s.reduce((a, b) => (meters(stopPos(b), p) < meters(stopPos(a), p) ? b : a)) : r.s[0];
+    S.stop = p ? r.s.reduce((a, b) => (meters(stopPos(b), p) < meters(stopPos(a), p) ? b : a)) : null;
   }
   if (!MAIN.includes(r.no)) S.recent = [r.no, ...S.recent.filter((x) => x !== r.no)].slice(0, 6);
   save();
@@ -70,8 +70,10 @@ function eta(min) {
   return min < 1 ? h("strong", "eta soon", "곧 도착") : h("strong", "eta", String(Math.floor(min)), h("span", "", "분"));
 }
 function renderArrivals() {
-  $("stopName").textContent = stopName(S.stop);
-  $("stopNo").textContent = S.stop;
+  $("goHere").hidden = !S.stop;
+  $("stopName").textContent = S.stop ? stopName(S.stop) : "정류장을 골라주세요";
+  $("stopNo").textContent = S.stop || "";
+  if (!S.stop) return $("arrivals").replaceChildren(h("p", "empty", "도착 시간을 볼 정류장을 눌러주세요."), h("p", "next", "아래 정류장 목록이나 지도, 검색, 가까운 정류장에서 고를 수 있어요."));
   const list = arrivalsAt(S.stop);
   const mine = list.filter((a) => a.r.no === route().no), other = list.filter((a) => a.r.no !== route().no);
   const rows = [...mine, ...other].slice(0, 12).map((a) => btn("arrival", () => choose({ rid: a.r.id }),
@@ -92,6 +94,33 @@ function renderStatus() {
   const age = Live.at ? Math.round((Date.now() - Live.at) / 1000) : null, el = $("status");
   el.className = Live.error || age > 60 ? "bad" : "";
   el.textContent = Live.error ? `실시간 연결 문제${age != null ? ` · ${age}초 전 위치` : ""}` : age == null ? "불러오는 중" : `${age}초 전 위치`;
+}
+// 구미시 시스템에 지금 버스 위치가 뜨는지 알려주는 안내창
+function liveState() {
+  const age = Live.at ? Math.round((Date.now() - Live.at) / 1000) : null;
+  if (navigator.onLine === false) return ["bad", "인터넷 연결이 끊겼어요", "연결되면 다시 받아올게요"];
+  if (!liveOk()) return !Live.at && !Live.error
+    ? ["wait", "구미시 실시간 위치 연결 중", ""]
+    : ["bad", "구미시 시스템에서 버스 위치가 안 오고 있어요", "지도에 버스를 표시할 수 없어요. 시간표를 확인하세요"];
+  if (Live.error || age > 30) return ["warn", "구미시 위치 갱신이 늦어지고 있어요", `${age}초 전 위치를 보여드려요`];
+  if (!Live.buses.size) return ["warn", "구미시에 지금 위치가 뜨는 버스가 없어요", "운행 시간이 아닐 수 있어요"];
+  if (S.mode !== "bus" || !S.rid) return ["ok", "구미시 버스 위치 연동 중", `전체 ${Live.buses.size}대 · ${age}초 전`];
+  const r = route(), list = busesOn(r), name = short(r.no);
+  if (!list.length) return ["warn", `${name} 이 방면은 지금 위치가 안 떠요`, `구미시 연동은 정상 (다른 버스 ${Live.buses.size}대 수신)`];
+  const fresh = Math.round((Date.now() - Math.max(...list.map((b) => b.seen))) / 1000);
+  if (fresh > 30) return ["warn", `${name} 위치가 갱신되지 않고 있어요`, `마지막 위치 ${fresh}초 전`];
+  return ["ok", "구미시 버스 위치 연동 중", `${name} ${list.length}대 표시 · ${fresh}초 전`];
+}
+let liveShown = "";
+function renderLive() {
+  const [kind, title, sub] = liveState(), key = `${kind}|${title}|${sub}`;
+  if (key === liveShown) return;
+  liveShown = key;
+  const el = $("live");
+  el.className = kind;
+  // 화면 낭독기가 초마다 읽지 않도록 상태가 바뀔 때만 알린다
+  if (el.dataset.title !== title) { el.dataset.title = title; $("liveSay").textContent = title; }
+  el.replaceChildren(h("i"), h("span", "", h("b", "", title), sub ? h("small", "", sub) : null));
 }
 function renderStops() {
   const r = route(), buses = busesOn(r).filter((b) => b.m != null);
@@ -330,6 +359,7 @@ function markStop() { if (S.mode === "bus") stopPins.forEach((p, n) => { p.el.cl
 
 function paint() {
   renderStatus();
+  renderLive();
   if (S.mode === "bus" && S.rid) { renderArrivals(); renderStops(); markStop(); }
   drawBuses();
 }
@@ -347,6 +377,8 @@ $("goHere").onclick = () => {
 };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLive(); });
 addEventListener("resize", () => S.map?.resize());
+setInterval(renderLive, 1000);
+addEventListener("offline", renderLive);
 let lastMin = -1;
 setInterval(() => {
   if (!S.rid) return;
@@ -370,7 +402,8 @@ function keyForm(name, store) {
   $("mBus").setAttribute("aria-pressed", true); $("mPlan").setAttribute("aria-pressed", false);
   try { await loadNet(); } catch { return notice("노선 자료를 불러오지 못했어요. 새로고침해 주세요."); }
   const first = Net.byId.get(saved.rid) || Net.byId.get("급행110") || Net.routes[0];
-  S.stop = saved.stop && Net.stops[saved.stop] ? saved.stop : 10080;
+  S.picked = !!(saved.picked && Net.stops[saved.stop]);
+  S.stop = S.picked ? saved.stop : null;
   Live.onchange = paint;
   choose({ rid: first.id });
   pollLive();

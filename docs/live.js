@@ -135,7 +135,7 @@ const TagoKey = box("gumi-express-key"), KakaoKey = box("gumi-express-kakao");
 const Tago = { stop: null, at: 0, list: [] };
 async function pollTago(stop) {
   const key = TagoKey.get();
-  if (!key || (Tago.stop === stop && Date.now() - Tago.at < 30e3)) return;
+  if (!key || !stop || (Tago.stop === stop && Date.now() - Tago.at < 30e3)) return;
   if (Tago.stop !== stop) Tago.list = [];
   Tago.stop = stop; Tago.at = Date.now();
   try {
@@ -151,6 +151,7 @@ async function pollTago(stop) {
 
 // 한 정류장에 오는 버스 목록
 function arrivalsAt(stop) {
+  if (!stop) return [];
   const out = [];
   for (const [r, k] of Net.byStop.get(stop) || []) {
     if (k === 0) continue;
