@@ -1,5 +1,5 @@
 // 새 버전이 올라오면 알려준다. 고칠 때마다 APP_VERSION과 version.json의 v를 같이 올린다.
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 
 async function checkUpdate() {
   if (document.hidden) return;

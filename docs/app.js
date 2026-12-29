@@ -107,7 +107,7 @@ function liveState() {
   if (!Live.buses.size) return ["warn", "구미시에 지금 위치가 뜨는 버스가 없어요", "운행 시간이 아닐 수 있어요"];
   if (S.mode !== "bus" || !S.rid) return ["ok", "구미시 버스 위치 연동 중", `전체 ${Live.buses.size}대 · ${age}초 전`];
   const r = route(), list = busesOn(r), name = short(r.no);
-  if (!list.length) return ["warn", `${name} 이 방면은 지금 위치가 안 떠요`, `구미시 연동은 정상 (다른 버스 ${Live.buses.size}대 수신)`];
+  if (!list.length) return ["zero", `${name} 0대 운행 중`, ""]; // 연동은 정상이고 이 방면에 뜬 버스만 없다
   const fresh = Math.round((Date.now() - Math.max(...list.map((b) => b.seen))) / 1000);
   if (fresh > 30) return ["warn", `${name} 위치가 갱신되지 않고 있어요`, `마지막 위치 ${fresh}초 전`];
   return ["ok", "구미시 버스 위치 연동 중", `${name} ${list.length}대 표시 · ${fresh}초 전`];
