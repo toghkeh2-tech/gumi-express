@@ -1,5 +1,6 @@
 // 작고 길쭉한 입체 버스 아이콘. 지붕을 진행 방향으로 돌리고, 오른쪽 아래로 옆면이 보이게 두께를 준다.
 const BUS_BLUE = { roof: "#4ea3ea", side: "#2f7fc9", line: "#1d5c96" };
+const BUS_RED = { roof: "#ee4750", side: "#c8232c", line: "#7d1118" }; // 급행
 const BUS_GRAY = { roof: "#97a3b8", side: "#6b778f", line: "#47516a" };
 
 function busSvg(deg, c) {
@@ -33,5 +34,5 @@ function busSvg(deg, c) {
   out += poly(flat(foot, 1), c.roof, edge);
   out += poly(flat([[-4.5, 13.5], [4.5, 13.5], [5, 10], [-5, 10]], 1), "#1c2733"); // 앞유리: 진행 방향
   out += poly(flat([[-3, 4], [3, 4], [3, -8], [-3, -8]], 1), "#fff", `opacity=".28"`); // 지붕 장치
-  return `<svg viewBox="0 0 40 40" width="10" height="10" aria-hidden="true">${out}</svg>`;
+  return `<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">${out}</svg>`;
 }
