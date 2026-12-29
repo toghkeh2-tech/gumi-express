@@ -8,6 +8,7 @@ function h(tag, cls, ...kids) {
 }
 function btn(cls, fn, ...kids) { const b = h("button", cls, ...kids); b.onclick = fn; return b; }
 const RED = "#c8232c", NAVY = "#24508f";
+const LINE = "#4a9be0"; // 지도 노선 색: 버스 아이콘과 맞춘다
 const MAIN = ["급행1", "급행1-1", "급행1-2", "급행2"];
 const mem = box("gumi-bus");
 let saved = {};
@@ -254,7 +255,7 @@ function drawRoute(fit) {
   endPins.forEach((p) => p.remove()); endPins = [];
   const r = route();
   clearStops();
-  S.map.lines([{ pts: r.pts, color: RED }]);
+  S.map.lines([{ pts: r.pts, color: LINE }]);
   r.s.forEach(addStop);
   if (fit) S.map.fit(r.pts);
 }
@@ -271,7 +272,7 @@ function drawPlan(fit) {
   let at = S.from.pos;
   p.legs.forEach((l, i) => {
     walk(at, stopPos(l.r.s[l.a]));
-    lines.push({ pts: slice(l.r, l.r.d[l.a], l.r.d[l.b]), color: i ? NAVY : RED });
+    lines.push({ pts: slice(l.r, l.r.d[l.a], l.r.d[l.b]), color: i ? NAVY : LINE });
     for (const k of [l.a, l.b]) addStop(l.r.s[k]);
     at = stopPos(l.r.s[l.b]);
   });
@@ -352,7 +353,7 @@ function paintBus(p) {
   if (look === p.look) return;
   p.look = look;
   p.el.classList.toggle("dim", !p.main);
-  p.el.innerHTML = busSvg(deg, p.main ? BUS_RED : BUS_GRAY);
+  p.el.innerHTML = busSvg(deg, p.main ? BUS_BLUE : BUS_GRAY);
   p.el.append(h("span", "", short(p.r.no)));
 }
 function markStop() { if (S.mode === "bus") stopPins.forEach((p, n) => { p.el.classList.toggle("sel", n === S.stop); p.pin.z(n === S.stop ? 2 : 1); }); }

@@ -94,10 +94,10 @@ ul, ol { list-style: none; padding: 0; }
 .mk span { display: none; }
 .mk.sel i { inset: 6px; background: #1b1d22; border-color: #fff; box-shadow: 0 1px 5px #0007; }
 .mk.sel span { display: block; position: absolute; top: 30px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #1b1d22; color: #fff; font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 6px; }
-.busmk { position: relative; width: 64px; height: 64px; pointer-events: none; }
+.busmk { position: relative; width: 40px; height: 40px; pointer-events: none; }
 .busmk svg { display: block; overflow: visible; }
-.busmk svg polygon { pointer-events: auto; cursor: pointer; }
-.busmk span { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); white-space: nowrap; background: #fff; color: #a5161f; border: 1.5px solid #c8232c; border-radius: 7px; padding: 1px 5px; font-size: 11px; font-weight: 800; line-height: 1.3; pointer-events: auto; }
+.busmk svg polygon, .busmk svg circle { pointer-events: auto; cursor: pointer; }
+.busmk span { position: absolute; left: 50%; top: 37px; transform: translateX(-50%); white-space: nowrap; background: #fff; color: #1d5c96; border: 1px solid #2f7fc9; border-radius: 6px; padding: 0 4px; font-size: 10px; font-weight: 800; line-height: 1.4; pointer-events: auto; }
 
 @media (min-width: 820px) {
   body { grid-template: auto minmax(0, 1fr) / 400px minmax(0, 1fr); }
@@ -106,7 +106,7 @@ ul, ol { list-style: none; padding: 0; }
 }
 
 .busmk.dim { transform: scale(0.8); }
-.busmk.dim span { color: #3b465f; border-color: #5a6784; }
+.busmk.dim span { color: #47516a; border-color: #6b778f; }
 .endmk { background: #1b1d22; color: #fff; border: 2px solid #fff; border-radius: 9px; padding: 5px 8px; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; box-shadow: 0 2px 6px #0006; }
 
 .row { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; text-align: left; border-bottom: 1px solid var(--line); }
