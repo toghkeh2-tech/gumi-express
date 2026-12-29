@@ -34,5 +34,5 @@ function busSvg(deg, c) {
   out += poly(flat(foot, 1), c.roof, edge);
   out += poly(flat([[-4.5, 13.5], [4.5, 13.5], [5, 10], [-5, 10]], 1), "#1c2733"); // 앞유리: 진행 방향
   out += poly(flat([[-3, 4], [3, 4], [3, -8], [-3, -8]], 1), "#fff", `opacity=".28"`); // 지붕 장치
-  return `<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">${out}</svg>`;
+  return `<svg viewBox="0 0 40 40" width="20" height="20" aria-hidden="true">${out}</svg>`;
 }
